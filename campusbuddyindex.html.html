@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Campus Buddy</title>
+<style>
+:root{--bg:#0B0B10;--card:#1C1C23;--card2:#26262F;--ink:#F2F3F7;--mute:#9A9CB0;--brand:#4C7DFF;--gold:#FFC857;--ok:#3DDC97;--bad:#FF6B6B}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:76px}
+main{max-width:620px;margin:0 auto;padding:14px 16px}
+header{display:flex;align-items:center;gap:10px;margin:4px 0 14px}
+header h1{font-size:1.6rem;margin:0;flex:1}
+h2{font-size:1.1rem;margin:22px 0 8px}
+.card{background:var(--card);border-radius:18px;padding:14px;margin-bottom:10px}
+.muted,small{color:var(--mute)}
+input,select,textarea{width:100%;padding:12px;margin:4px 0;border:0;border-radius:12px;font:inherit;background:var(--card2);color:var(--ink)}
+button{font:inherit;font-weight:600;border:0;border-radius:12px;padding:10px 14px;background:var(--brand);color:#fff;cursor:pointer}
+button.alt{background:var(--card2);color:var(--ink)}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}.row .fit{flex:none}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{background:var(--card);text-align:left;padding:16px;border-radius:18px;color:var(--ink)}
+.tile b{display:block;font-size:1.05rem;margin:6px 0 2px}.tile span{font-size:1.5rem}
+.hero{padding:20px}.hero h3{font-size:1.7rem;margin:4px 0}
+.tag{display:inline-block;background:var(--card2);border-radius:99px;padding:3px 10px;margin:2px;font-size:.82rem}
+.bar{height:8px;background:var(--card2);border-radius:9px;overflow:hidden}.bar i{display:block;height:100%;background:var(--gold)}
+.seg{display:flex;gap:4px;margin:8px 0}.seg i{flex:1;height:6px;border-radius:9px;background:var(--card2)}.seg i.on{background:var(--ok)}
+.msg{padding:8px 12px;border-radius:14px;margin:4px 0;background:var(--card2);max-width:85%}.msg.me{background:var(--brand);margin-left:auto}
+.swipe{text-align:center;padding:30px 18px}.swipe h3{font-size:1.9rem;margin:0}
+nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);display:flex}
+nav button{flex:1;background:none;color:var(--mute);border-radius:0;padding:14px 2px;font-size:.78rem}
+nav button.on{color:var(--brand);box-shadow:inset 0 3px 0 var(--brand)}
+#toast{position:fixed;top:12px;left:50%;transform:translateX(-50%);background:var(--gold);color:#111;font-weight:600;padding:10px 16px;border-radius:12px;display:none;z-index:9}
+</style>
+</head>
+<body>
+<div id="toast" role="status"></div>
+<main id="app"></main>
+<nav id="nav"></nav>
+<script>
+// Demo site: all data is in memory and resets on refresh.
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let uid=100;
+const S={view:'home',grp:null,q:'',xp:35,streak:3,checked:false,ai:[],
+  st:{swipe:0,event:0,report:0,msg:0,post:0,attend:0,rate:0}};
+const db={
+ me:{name:'Pravas',course:'Computer Science',year:2,interests:['AI','Hackathons']},
+ people:[
+  {id:1,name:'Aisha',course:'Computer Science',year:2,bio:'Hackathons and chai.',tags:['AI','Design'],likes:1},
+  {id:2,name:'Rohan',course:'Mechanical',year:3,bio:'Robotics club lead.',tags:['Robots','Cricket'],likes:1},
+  {id:3,name:'Meera',course:'Business',year:1,bio:'Always up for coffee.',tags:['Startups'],likes:0},
+  {id:4,name:'Dev',course:'Electronics',year:4,bio:'Guitar and circuits.',tags:['Music','IoT'],likes:1}],
+ swiped:[],matches:[],
+ classes:[
+  {id:1,name:'Operating Systems',time:'12:30 PM',room:'Block A · Room 204',p:18,t:22,done:false},
+  {id:2,name:'Database Systems',time:'2:00 PM',room:'Block B · Room 110',p:15,t:20,done:false},
+  {id:3,name:'Computer Networks',time:'4:00 PM',room:'Block A · Lab 3',p:12,t:16,done:false}],
+ events:[
+  {id:1,title:'Hack Night',venue:'Block C Lab',when:'Sat, 6 PM',reg:41,cap:60,on:false,bell:false},
+  {id:2,title:'Open Mic',venue:'Amphitheatre',when:'Mon, 5 PM',reg:88,cap:120,on:false,bell:false}],
+ lost:[
+  {id:1,kind:'lost',name:'Black water bottle',where:'Block A',claimed:false},
+  {id:2,kind:'found',name:'Blue ID card holder',where:'Library',claimed:false}],
+ canteens:[
+  {id:1,name:'Main Canteen',menu:['Masala dosa','Veg thali','Cold coffee'],crowd:'high',wait:15,r:[4,5,4]},
+  {id:2,name:'Cafe Block C',menu:['Sandwich','Pasta','Fresh juice'],crowd:'low',wait:3,r:[5,4]}],
+ groups:[
+  {id:1,name:'Coding Club',about:'Weekly contests and projects',joined:true,msgs:[{w:'Aisha',t:'Contest on Friday!'}]},
+  {id:2,name:'Music Society',about:'Jam sessions and open mics',joined:false,msgs:[{w:'Dev',t:'Jam room free at 6.'}]},
+  {id:3,name:'Sports Hub',about:'Badminton, football, cricket',joined:false,msgs:[{w:'Rohan',t:'Need 2 players for badminton.'}]}],
+ svc:[{id:1,cat:'Wi-Fi',desc:'Weak signal in Hostel 2',s:1}],
+ market:[
+  {id:1,title:'Engineering Mathematics book',type:'sell',price:'₹200',by:'Meera'},
+  {id:2,title:'Scientific calculator',type:'lend',price:'Free',by:'Rohan'}],
+ notices:['Library open 24/7 this week','Wi-Fi maintenance on Saturday 2 to 4 AM'],
+ happening:['🏸 Badminton · Looking for 2 players','💻 Hackathon · Team formation','🎸 Jam session · Music room, 6 PM']
+};
+const STAT=['Reported','In progress','Fixed'];
+const toast=m=>{const t=$('#toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',2200)};
+const gain=(n,m)=>{S.xp+=n;toast(`+${n} XP · ${m}`)};
+const lvl=()=>Math.floor(S.xp/100)+1;
+const MODS={buddy:['👥','Buddy Swipe','Meet students'],radar:['📅','Campus Radar','Events and reminders'],time:['🕒','Timetable','Classes and attendance'],
+ eats:['🍽️','Campus Eats','Menus and crowds'],lost:['🔎','Lost & Found','Recover items'],comm:['💬','Communities','Connect with others'],
+ svc:['🛠️','Campus Services','Report problems'],market:['🛍️','Marketplace','Buy, sell, lend'],ai:['✨','Campus AI','Ask anything'],me:['🏆','Progress','XP and badges']};
+const TABS=[['home','Home'],['buddy','Buddy'],['radar','Radar'],['eats','Eats'],['me','Me']];
+
+const V={
+ home(){
+  const nc=db.classes.find(c=>!c.done);
+  return `<div class="card hero"><small>Your next class</small><h3>${nc?esc(nc.name):'All done today'}</h3>
+   <span class="muted">${nc?esc(nc.time+' · '+nc.room):'Enjoy your evening'}</span></div>
+   <div class="card row"><div style="flex:3"><b>Level ${lvl()} · ${S.xp} XP</b><div class="bar" style="margin-top:6px"><i style="width:${S.xp%100}%"></i></div></div>
+   <button class="fit" data-act="checkin" ${S.checked?'disabled':''}>${S.checked?'Checked in':'Daily check-in'}</button></div>
+   <h2>Explore Campus Buddy</h2><div class="grid">${Object.entries(MODS).filter(([k])=>k!=='me').map(([k,v])=>
+   `<button class="tile" data-go="${k}"><span>${v[0]}</span><b>${v[1]}</b><small>${v[2]}</small></button>`).join('')}</div>
+   <h2>Happening around campus</h2><div class="card">${db.happening.map(h=>`<div style="padding:5px 0">${esc(h)}</div>`).join('')}</div>
+   <h2>Notices</h2>${db.notices.map(n=>`<div class="card">${esc(n)}</div>`).join('')}`;
+ },
+ buddy(){
+  const p=db.people.find(x=>!db.swiped.includes(x.id));
+  return (p?`<div class="card swipe"><h3>${esc(p.name)}</h3><p class="muted">${esc(p.course)} · Year ${p.year}</p><p>${esc(p.bio)}</p>
+   ${p.tags.map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div>
+   <div class="row"><button class="alt" data-act="swipe" data-id="${p.id}" data-d="0">Pass</button><button data-act="swipe" data-id="${p.id}" data-d="1">Like</button></div>`
+   :`<div class="card">You've met everyone for now.</div>`)+
+   `<h2>Your matches</h2>`+(db.matches.map(m=>`<div class="card">${esc(m.name)} · ${esc(m.course)}</div>`).join('')||'<div class="card muted">No matches yet.</div>')+
+   `<p class="muted"><small>Only name, course, year and interests are public. Registration number and date of birth stay private.</small></p>`;
+ },
+ radar(){
+  return db.events.map(e=>`<div class="card"><b>${esc(e.title)}</b><br><small>${esc(e.venue)} · ${esc(e.when)}</small>
+   <div class="row" style="margin-top:10px"><span class="muted">${e.reg}/${e.cap} going</span>
+   <button class="alt" data-act="bell" data-id="${e.id}">${e.bell?'Reminder on':'Remind me'}</button>
+   <button data-act="reg" data-id="${e.id}" ${e.on?'disabled':''}>${e.on?'Registered':'Register'}</button></div></div>`).join('')+
+   `<h2>Create an event</h2><form class="card" data-form="event"><input name="title" placeholder="Event name" required>
+   <input name="venue" placeholder="Venue"><input name="when" placeholder="When (e.g. Fri, 4 PM)"><button>Create event</button></form>`;
+ },
+ time(){
+  return db.classes.map(c=>`<div class="card"><b>${esc(c.name)}</b><br><small>${esc(c.time)} · ${esc(c.room)}</small>
+   <div class="row" style="margin-top:8px"><span class="muted">Attendance ${Math.round(c.p/c.t*100)}%</span>
+   <button data-act="attend" data-id="${c.id}" data-d="1" ${c.done?'disabled':''}>Present</button>
+   <button class="alt" data-act="attend" data-id="${c.id}" data-d="0" ${c.done?'disabled':''}>Absent</button></div></div>`).join('')+
+   `<h2>Add a class</h2><form class="card" data-form="class"><input name="name" placeholder="Subject" required>
+   <input name="time" placeholder="Time (e.g. 5:00 PM)"><input name="room" placeholder="Room"><button>Add class</button></form>`;
+ },
+ lost(){
+  return `<input id="q" placeholder="Search lost and found" value="${esc(S.q)}"><div id="list">${V.lostList()}</div>
+   <h2>Report an item</h2><form class="card" data-form="lost"><select name="kind"><option>lost</option><option>found</option></select>
+   <input name="name" placeholder="What is it?" required><input name="where" placeholder="Where?"><button>Post report</button></form>`;
+ },
+ lostList(){
+  const l=db.lost.filter(i=>(i.name+i.where).toLowerCase().includes(S.q.toLowerCase()));
+  return l.map(i=>`<div class="card row"><div style="flex:3"><span class="tag">${i.kind}</span> <b>${esc(i.name)}</b><br><small>${esc(i.where)}</small></div>
+   <button data-act="claim" data-id="${i.id}" ${i.claimed?'disabled':''}>${i.claimed?'Claimed':'Claim'}</button></div>`).join('')||'<div class="card muted">Nothing matches.</div>';
+ },
+ eats(){
+  return db.canteens.map(c=>{const avg=(c.r.reduce((a,b)=>a+b,0)/c.r.length).toFixed(1);
+   return `<div class="card"><div class="row"><b>${esc(c.name)}</b><span class="muted" style="text-align:right">★ ${avg}</span></div>
+   <p class="muted" style="margin:6px 0">${c.menu.map(esc).join(' · ')}</p><span class="tag">${esc(c.crowd)} crowd</span><span class="tag">~${c.wait} min wait</span>
+   <div class="row" style="margin-top:8px">${[1,2,3,4,5].map(n=>`<button class="alt" data-act="rate" data-id="${c.id}" data-n="${n}">${n}★</button>`).join('')}</div></div>`}).join('')+
+   `<h2>Report crowd</h2><form class="card" data-form="crowd"><select name="id">${db.canteens.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>
+   <select name="crowd"><option>low</option><option>medium</option><option>high</option></select><input name="wait" type="number" min="0" placeholder="Wait (minutes)"><button>Submit report</button></form>`;
+ },
+ comm(){
+  if(S.grp){const g=db.groups.find(x=>x.id===S.grp);
+   return `<button class="alt" data-act="closegrp">Back to communities</button><h2>${esc(g.name)}</h2>
+   ${g.msgs.map(m=>`<div class="msg ${m.w==='You'?'me':''}"><small>${esc(m.w)}</small><br>${esc(m.t)}</div>`).join('')}
+   <form class="row" data-form="msg" style="margin-top:10px"><input name="t" placeholder="Message" required style="flex:4"><button>Send</button></form>`}
+  return db.groups.map(g=>`<div class="card"><b>${esc(g.name)}</b><br><small>${esc(g.about)}</small>
+   <div class="row" style="margin-top:8px"><button data-act="${g.joined?'opengrp':'joingrp'}" data-id="${g.id}">${g.joined?'Open chat':'Join'}</button></div></div>`).join('');
+ },
+ svc(){
+  return db.svc.map(s=>`<div class="card"><b>${esc(s.cat)}</b> <small>· ${STAT[s.s]}</small><p style="margin:6px 0">${esc(s.desc)}</p>
+   <div class="seg">${[0,1,2].map(i=>`<i class="${i<=s.s?'on':''}"></i>`).join('')}</div>
+   <button class="alt" data-act="adv" data-id="${s.id}" ${s.s>1?'disabled':''}>Advance status (demo)</button></div>`).join('')+
+   `<h2>Report a problem</h2><form class="card" data-form="svc"><select name="cat"><option>Hostel</option><option>Classroom</option><option>Wi-Fi</option><option>Washroom</option><option>Other</option></select>
+   <textarea name="desc" rows="2" placeholder="What needs fixing?" required></textarea><button>Send report</button></form>`;
+ },
+ market(){
+  return db.market.map(m=>`<div class="card row"><div style="flex:3"><span class="tag">${m.type}</span> <b>${esc(m.title)}</b><br><small>${esc(m.price)} · by ${esc(m.by)}</small></div>
+   <button data-act="contact" data-id="${m.id}">Contact</button></div>`).join('')+
+   `<h2>List an item</h2><form class="card" data-form="market"><input name="title" placeholder="Item" required>
+   <select name="type"><option>sell</option><option>exchange</option><option>lend</option></select><input name="price" placeholder="Price (or Free)"><button>Post listing</button></form>`;
+ },
+ ai(){
+  return `<div class="card muted">Ask about events, food, classes, clubs or lost items.</div>
+   ${S.ai.map(m=>`<div class="msg ${m.w==='You'?'me':''}">${esc(m.t)}${m.go?`<br><button class="alt" style="margin-top:6px" data-go="${m.go}">Open</button>`:''}</div>`).join('')}
+   <form class="row" data-form="ask" style="margin-top:10px"><input name="q" placeholder="e.g. What's for lunch?" required style="flex:4"><button>Ask</button></form>`;
+ },
+ me(){
+  const st=S.st,A=[['First swipe',st.swipe>=1],['Event goer',st.event>=1],['Chatterbox',st.msg>=3],['Campus helper',st.report>=2],['Seller',st.post>=1],['Never absent',st.attend>=2]];
+  const C=[['Swipe 3 students','swipe',3],['Register for an event','event',1],['Report a crowd or problem','report',1],['Send 2 messages','msg',2]];
+  return `<div class="card hero"><h3>Level ${lvl()}</h3><span class="muted">${S.xp} XP · 🔥 ${S.streak}-day streak</span><div class="bar" style="margin-top:10px"><i style="width:${S.xp%100}%"></i></div></div>
+   <h2>Challenges</h2>${C.map(c=>`<div class="card"><div class="row"><span>${c[0]}</span><span class="muted" style="text-align:right">${Math.min(st[c[1]],c[2])}/${c[2]}</span></div></div>`).join('')}
+   <h2>Achievements</h2><div class="card">${A.map(a=>`<span class="tag" style="${a[1]?'background:var(--gold);color:#111':''}">${a[1]?'🏅':'🔒'} ${a[0]}</span>`).join('')}</div>
+   <h2>Your profile</h2><div class="card"><b>Public</b><br>${esc(db.me.name)} · ${esc(db.me.course)} · Year ${db.me.year}<br>${db.me.interests.map(t=>`<span class="tag">${esc(t)}</span>`).join('')}
+   <hr style="border:0;border-top:1px solid var(--card2);margin:12px 0"><b>Private</b><br><small>Registration number ••••••••<br>Date of birth ••/••/••••<br>Never shown to other students.</small></div>`;
+ }
+};
+
+function render(){
+  const v=S.view,tab=TABS.some(t=>t[0]===v);
+  $('#app').innerHTML=`<header>${tab?'':'<button class="alt fit" data-go="home">←</button>'}<h1>${v==='home'?'Hey '+esc(db.me.name)+'! 👋':(MODS[v]?MODS[v][1]:'')}</h1></header>`+V[v]();
+  $('#nav').innerHTML=TABS.map(([k,l])=>`<button data-go="${k}" class="${k===v?'on':''}">${l}</button>`).join('');
+  const q=$('#q');if(q)q.oninput=e=>{S.q=e.target.value;$('#list').innerHTML=V.lostList()};
+}
+const go=v=>{S.view=v;S.grp=null;S.q='';render();scrollTo(0,0)};
+
+const A={
+ checkin(){S.checked=true;S.streak++;gain(10,'Daily check-in');render()},
+ swipe(d){const p=db.people.find(x=>x.id==d.id);db.swiped.push(p.id);S.st.swipe++;
+  if(d.d==='1'&&p.likes){db.matches.push(p);gain(5,`Matched with ${p.name}!`)}render()},
+ reg(d){const e=db.events.find(x=>x.id==d.id);e.on=true;e.reg++;S.st.event++;gain(10,'Registered');render()},
+ bell(d){const e=db.events.find(x=>x.id==d.id);e.bell=!e.bell;toast(e.bell?'Reminder set':'Reminder off');render()},
+ attend(d){const c=db.classes.find(x=>x.id==d.id);c.done=true;c.t++;if(d.d==='1'){c.p++;S.st.attend++;gain(5,'Attendance marked')}render()},
+ claim(d){const i=db.lost.find(x=>x.id==d.id);i.claimed=true;toast('Claim sent to the finder');render()},
+ rate(d){const c=db.canteens.find(x=>x.id==d.id);c.r.push(+d.n);S.st.rate++;gain(2,'Thanks for rating');render()},
+ opengrp(d){S.grp=+d.id;render()},closegrp(){S.grp=null;render()},
+ joingrp(d){db.groups.find(x=>x.id==d.id).joined=true;gain(5,'Joined community');render()},
+ adv(d){db.svc.find(x=>x.id==d.id).s++;render()},
+ contact(d){S.st.msg++;toast('Message sent to '+db.market.find(x=>x.id==d.id).by);}
+};
+const F={
+ event(f){db.events.unshift({id:++uid,title:f.title.value,venue:f.venue.value||'TBA',when:f.when.value||'TBA',reg:0,cap:50,on:false,bell:false});gain(15,'Event created');go('radar')},
+ class(f){db.classes.push({id:++uid,name:f.name.value,time:f.time.value||'TBA',room:f.room.value||'TBA',p:0,t:0,done:false});toast('Class added');render()},
+ lost(f){db.lost.unshift({id:++uid,kind:f.kind.value,name:f.name.value,where:f.where.value||'Unknown',claimed:false});S.st.report++;gain(5,'Report posted');render()},
+ crowd(f){const c=db.canteens.find(x=>x.id==f.id.value);c.crowd=f.crowd.value;c.wait=+f.wait.value||0;S.st.report++;gain(5,'Crowd reported');render()},
+ msg(f){db.groups.find(x=>x.id===S.grp).msgs.push({w:'You',t:f.t.value});S.st.msg++;S.xp+=1;render()},
+ svc(f){db.svc.unshift({id:++uid,cat:f.cat.value,desc:f.desc.value,s:0});S.st.report++;gain(5,'Report sent');render()},
+ market(f){db.market.unshift({id:++uid,title:f.title.value,type:f.type.value,price:f.price.value||'Free',by:'You'});S.st.post++;gain(5,'Listing posted');render()},
+ ask(f){
+  const q=f.q.value;S.ai.push({w:'You',t:q});
+  const idx=[...db.events.map(e=>[`${e.title} is at ${e.venue}, ${e.when}.`,'radar']),
+   ...db.canteens.map(c=>[`${c.name} serves ${c.menu.join(', ')}. Crowd is ${c.crowd} with about ${c.wait} min wait.`,'eats']),
+   ...db.lost.map(l=>[`A ${l.kind} item: ${l.name} (${l.where}).`,'lost']),
+   ...db.groups.map(g=>[`${g.name}: ${g.about}.`,'comm']),
+   ...db.classes.map(c=>[`${c.name} is at ${c.time}, ${c.room}.`,'time']),
+   ...db.notices.map(n=>[n+'.','home'])];
+  const w=q.toLowerCase().split(/\W+/).filter(x=>x.length>2);
+  const hit=idx.map(([t,g])=>[w.filter(x=>t.toLowerCase().includes(x)).length,t,g]).filter(x=>x[0]).sort((a,b)=>b[0]-a[0])[0];
+  S.ai.push(hit?{w:'AI',t:hit[1],go:hit[2]}:{w:'AI',t:"I couldn't find that. Try events, food, classes, clubs or lost items."});
+  render();
+ }
+};
+document.addEventListener('click',e=>{
+  const g=e.target.closest('[data-go]');if(g)return go(g.dataset.go);
+  const a=e.target.closest('[data-act]');if(a)A[a.dataset.act](a.dataset);
+});
+document.addEventListener('submit',e=>{const f=e.target;if(f.dataset.form){e.preventDefault();F[f.dataset.form](f)}});
+render();
+</script>
+</body>
+</html>
